@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.py[cod]
+*.onnx
+*.onnx.json
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

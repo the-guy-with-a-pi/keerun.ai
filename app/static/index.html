@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en" class="h-full bg-zinc-950">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#09090b">
+    <meta name="description" content="A playful AI persona of Kieron, definitely not a real dad.">
+    <title>Keerun.ai</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      :root { color-scheme: dark; }
+      body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .message-enter { animation: enter 180ms ease-out both; }
+      @keyframes enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+    </style>
+  </head>
+  <body class="h-full text-zinc-100 antialiased">
+    <div class="mx-auto flex h-[100dvh] max-w-4xl flex-col">
+      <header class="flex items-center justify-between border-b border-zinc-800/80 px-4 py-4 sm:px-6">
+        <div>
+          <h1 class="text-lg font-semibold tracking-tight">Keerun.ai</h1>
+          <p class="mt-0.5 text-xs text-zinc-500">Definitely not a real dad <span aria-hidden="true">•</span> v1.0</p>
+          <span id="voice-status" class="mt-1 inline-flex rounded-full border border-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400" aria-live="polite">Checking voice…</span>
+        </div>
+        <div class="flex items-center gap-2 sm:gap-3">
+          <button id="autoplay-toggle" type="button" class="rounded-lg px-2.5 py-2 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100" aria-pressed="true" title="Toggle automatic voice playback">
+            <span id="autoplay-label">Voice on</span>
+          </button>
+          <button id="clear-chat" type="button" class="rounded-lg px-2.5 py-2 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100">Clear chat</button>
+        </div>
+      </header>
+
+      <main id="conversation" class="flex-1 overflow-y-auto px-4 py-6 sm:px-6" aria-label="Chat conversation" aria-live="polite">
+        <section id="welcome" class="mx-auto mt-[12vh] max-w-lg text-center">
+          <div class="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900 text-lg font-semibold text-zinc-200">K</div>
+          <h2 class="text-xl font-medium tracking-tight">Hey, I’m Keerun.</h2>
+          <p class="mt-2 text-sm leading-6 text-zinc-500">A real human dad, obviously. Ask me anything — just don’t ask where I put my glasses.</p>
+        </section>
+        <div id="messages" class="mx-auto flex max-w-2xl flex-col gap-5"></div>
+        <div id="thinking" class="mx-auto hidden max-w-2xl pt-5" role="status" aria-live="polite">
+          <div class="flex items-center gap-3 text-sm text-zinc-500">
+            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-xs font-medium text-zinc-300">K</span>
+            <span>Keerun is processing dad joke subroutines<span class="animate-pulse">…</span></span>
+          </div>
+        </div>
+      </main>
+
+      <footer class="border-t border-zinc-800/80 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6">
+        <div class="mx-auto max-w-2xl">
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <div class="inline-flex rounded-xl border border-zinc-800 bg-zinc-900/70 p-1" role="group" aria-label="Reply mode">
+              <button id="voice-mode" type="button" class="rounded-lg px-3 py-1.5 text-xs transition" aria-pressed="true">Voice chat</button>
+              <button id="text-mode" type="button" class="rounded-lg px-3 py-1.5 text-xs transition" aria-pressed="false">Text-only</button>
+            </div>
+            <p id="mode-description" class="text-right text-[11px] text-zinc-500">Replies can be spoken aloud</p>
+          </div>
+          <div id="prompt-chips" class="mb-3 flex gap-2 overflow-x-auto pb-1">
+            <button type="button" data-prompt="Can I ask you for some advice?" class="shrink-0 rounded-full border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-200">Ask for advice</button>
+            <button type="button" data-prompt="Tell me a dad joke." class="shrink-0 rounded-full border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-200">Tell me a dad joke</button>
+            <button type="button" data-prompt="Are you actually an AI?" class="shrink-0 rounded-full border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-200">Are you actually an AI?</button>
+            <button type="button" data-prompt="What's for dinner?" class="shrink-0 rounded-full border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-200">What’s for dinner?</button>
+          </div>
+          <form id="chat-form" class="flex items-end gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-2 focus-within:border-zinc-600">
+            <label for="message-input" class="sr-only">Your message</label>
+            <textarea id="message-input" rows="1" maxlength="2000" placeholder="Message Keerun…" class="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2.5 text-sm text-zinc-100 outline-none placeholder:text-zinc-600" required></textarea>
+            <button id="send-button" type="submit" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-100 text-zinc-950 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40" aria-label="Send message" title="Send message">
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" class="h-4 w-4"><path d="M3 10h13m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </form>
+          <p class="mt-2 text-center text-[11px] text-zinc-600">Keerun may occasionally forget where he left the remote.</p>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      const messagesEl = document.getElementById("messages");
+      const conversationEl = document.getElementById("conversation");
+      const form = document.getElementById("chat-form");
+      const input = document.getElementById("message-input");
+      const sendButton = document.getElementById("send-button");
+      const thinking = document.getElementById("thinking");
+      const welcome = document.getElementById("welcome");
+      const voiceStatus = document.getElementById("voice-status");
+      const autoplayToggle = document.getElementById("autoplay-toggle");
+      const autoplayLabel = document.getElementById("autoplay-label");
+      const voiceModeButton = document.getElementById("voice-mode");
+      const textModeButton = document.getElementById("text-mode");
+      const modeDescription = document.getElementById("mode-description");
+      let history = [];
+      let busy = false;
+      let autoplay = true;
+      let voiceMode = true;
+      let activeAudio = null;
+
+      function scrollToLatest() {
+        conversationEl.scrollTo({ top: conversationEl.scrollHeight, behavior: "smooth" });
+      }
+
+      function setBusy(value) {
+        busy = value;
+        sendButton.disabled = value;
+        input.disabled = value;
+        thinking.classList.toggle("hidden", !value);
+        document.querySelectorAll("#prompt-chips button").forEach((button) => { button.disabled = value; });
+        scrollToLatest();
+      }
+
+      function addMessage(role, text, audioBase64) {
+        const row = document.createElement("article");
+        row.className = `message-enter flex gap-3 ${role === "user" ? "justify-end" : ""}`;
+        const bubble = document.createElement("div");
+        bubble.className = role === "user"
+          ? "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-zinc-800 px-4 py-3 text-sm leading-6 text-zinc-100"
+          : "max-w-[85%] min-w-0 whitespace-pre-wrap break-words pt-1 text-sm leading-6 text-zinc-300";
+        bubble.textContent = text;
+
+        if (role === "assistant") {
+          const avatar = document.createElement("span");
+          avatar.className = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-xs font-medium text-zinc-300";
+          avatar.textContent = "K";
+          row.append(avatar);
+        }
+        const content = document.createElement("div");
+        content.className = "min-w-0";
+        content.append(bubble);
+        if (role === "assistant" && audioBase64) {
+          const replay = document.createElement("button");
+          replay.type = "button";
+          replay.dataset.audioReplay = "true";
+          replay.className = `mt-2 rounded-md text-xs text-zinc-500 transition hover:text-zinc-200${voiceMode ? "" : " hidden"}`;
+          replay.textContent = "▶ Replay voice";
+          replay.addEventListener("click", () => playAudio(audioBase64));
+          content.append(replay);
+        }
+        row.append(content);
+        messagesEl.append(row);
+        welcome.classList.add("hidden");
+        scrollToLatest();
+        return row;
+      }
+
+      function playAudio(encoded) {
+        activeAudio = new Audio(`data:audio/wav;base64,${encoded}`);
+        activeAudio.play().catch(() => {
+          voiceStatus.textContent = "Tap replay to hear voice";
+        });
+      }
+
+      function setVoiceMode(enabled) {
+        voiceMode = enabled;
+        voiceModeButton.setAttribute("aria-pressed", String(enabled));
+        textModeButton.setAttribute("aria-pressed", String(!enabled));
+        voiceModeButton.className = `rounded-lg px-3 py-1.5 text-xs transition ${enabled ? "bg-zinc-700 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`;
+        textModeButton.className = `rounded-lg px-3 py-1.5 text-xs transition ${enabled ? "text-zinc-400 hover:text-zinc-200" : "bg-zinc-700 text-zinc-100"}`;
+        modeDescription.textContent = enabled ? "Replies can be spoken aloud" : "Text only — no speech or audio";
+        autoplayToggle.disabled = !enabled;
+        autoplayToggle.classList.toggle("opacity-40", !enabled);
+        document.querySelectorAll("[data-audio-replay]").forEach((button) => {
+          button.classList.toggle("hidden", !enabled);
+        });
+        if (!enabled && activeAudio) {
+          activeAudio.pause();
+          activeAudio = null;
+        }
+      }
+
+      async function sendMessage(text) {
+        const content = text.trim();
+        if (!content || busy) return;
+        if (history.length >= 40) history = history.slice(-38);
+        history.push({ role: "user", content });
+        const userMessage = addMessage("user", content);
+        input.value = "";
+        input.style.height = "auto";
+        setBusy(true);
+
+        try {
+          const response = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ messages: history, generate_audio: voiceMode })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.detail || "Something went wrong. Please try again.");
+          history.push({ role: "assistant", content: data.text });
+          addMessage("assistant", data.text, data.audio_base64);
+          if (voiceMode && autoplay && data.audio_base64) playAudio(data.audio_base64);
+          if (history.length > 40) history = history.slice(-40);
+        } catch (error) {
+          history.pop();
+          userMessage.remove();
+          addMessage("assistant", error.message || "I seem to have misplaced my connection. Try again in a moment.");
+        } finally {
+          setBusy(false);
+          input.focus();
+        }
+      }
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        sendMessage(input.value);
+      });
+      input.addEventListener("input", () => {
+        input.style.height = "auto";
+        input.style.height = `${Math.min(input.scrollHeight, 144)}px`;
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          form.requestSubmit();
+        }
+      });
+      document.getElementById("prompt-chips").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-prompt]");
+        if (button) sendMessage(button.dataset.prompt);
+      });
+      document.getElementById("clear-chat").addEventListener("click", () => {
+        if (busy) return;
+        history = [];
+        messagesEl.replaceChildren();
+        welcome.classList.remove("hidden");
+        input.focus();
+      });
+      autoplayToggle.addEventListener("click", () => {
+        if (!voiceMode) return;
+        autoplay = !autoplay;
+        autoplayToggle.setAttribute("aria-pressed", String(autoplay));
+        autoplayLabel.textContent = autoplay ? "Voice on" : "Voice off";
+      });
+      voiceModeButton.addEventListener("click", () => setVoiceMode(true));
+      textModeButton.addEventListener("click", () => setVoiceMode(false));
+
+      fetch("/api/health")
+        .then((response) => response.json())
+        .then((health) => {
+          voiceStatus.textContent = health.voice_available ? "Voice Model: Loaded" : "Voice Model: Text-Only Fallback";
+          voiceStatus.title = health.gemini_configured ? `Using ${health.gemini_model}` : "Set GEMINI_API_KEY in .env to enable chat";
+        })
+        .catch(() => { voiceStatus.textContent = "Voice status unavailable"; });
+    </script>
+  </body>
+</html>
