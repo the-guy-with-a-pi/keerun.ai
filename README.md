@@ -37,7 +37,7 @@ keerun.ai/
     └── kieron.onnx.json
 ```
 
-The `.onnx` file is the voice model; the matching `.onnx.json` file is its Piper configuration. Set `VOICE_ENABLED=true` in `.env`, then restart the app. The files are intentionally excluded from Git because voice models can be large. If either file is missing or the model cannot load, chat remains available with text-only replies. Use the **Text-only** mode in the app whenever you don't want replies spoken.
+The `.onnx` file is the voice model; the matching `.onnx.json` file is its Piper configuration. These two files are allowed in Git so they can be deployed with the project; other ONNX files remain ignored. Set `VOICE_ENABLED=true` in `.env`, then restart the app. If either file is missing or the model cannot load, chat remains available with text-only replies. Use the **Text-only** mode in the app whenever you don't want replies spoken.
 
 ## Customize the dad persona
 
@@ -55,7 +55,7 @@ nano .env
 docker compose up -d --build
 ```
 
-Set `GEMINI_API_KEY` in `.env` before starting. The app is available on port `8080`; allow that port in the host/container firewall as needed. Persistent voice files are read from `./models` on the host. To update after pushing changes, run `git pull` followed by `docker compose up -d --build`.
+Set `GEMINI_API_KEY` in `.env` before starting. The app is available on port `8080`; allow that port in the host/container firewall as needed. The voice model files in `models/` are included when pulled from Git. To update after pushing changes, run `git pull` followed by `docker compose up -d --build`.
 
 Useful commands:
 
