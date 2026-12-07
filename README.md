@@ -1,12 +1,12 @@
 # Keerun.ai
 
-A small, self-hosted chat app featuring a playful AI persona inspired by Kieron. FastAPI serves the single-page interface and calls Gemini on the server; optional Piper TTS runs locally in the container.
+A small, self-hosted chat app featuring a playful AI persona inspired by Kieron. FastAPI serves the single-page interface and calls Gemini on the server; optional F5-TTS voice cloning runs remotely through the public Hugging Face Space.
 
 ## Requirements
 
 - Docker Engine with the Docker Compose plugin
 - A Gemini API key from Google AI Studio
-- Optional: a Piper voice model pair for Kieron
+- Optional: `models/dad_ref.wav`, a voice reference clip for F5-TTS
 
 ## Run locally
 
@@ -22,22 +22,21 @@ A small, self-hosted chat app featuring a playful AI persona inspired by Kieron.
 
 3. Open <http://localhost:8000>. Check <http://localhost:8000/api/health> for configuration and voice status.
 
-If `GEMINI_API_KEY` is unset or still has the example value, the site loads but chat requests return a configuration error. Voice synthesis is optional; the app starts in text-only mode until the voice files are installed.
+If `GEMINI_API_KEY` is unset or still has the example value, the site loads but chat requests return a configuration error. Voice synthesis is optional; the app starts in text-only mode until the reference audio is installed.
 
 Use the **Voice chat** and **Text-only** controls above the message box to pick a reply mode. Text-only mode skips voice synthesis and hides replay controls; it does not play audio.
 
-## Add the Kieron voice
+## Add the Kieron voice reference
 
-Put both Piper voice files directly in the repository's top-level `models/` folder (the same level as `app/` and `docker-compose.yml`). Name the files exactly:
+Put the reference recording at the repository's top-level `models/dad_ref.wav` path:
 
 ```text
 keerun.ai/
 └── models/
-    ├── kieron.onnx
-    └── kieron.onnx.json
+    └── dad_ref.wav
 ```
 
-The `.onnx` file is the voice model; the matching `.onnx.json` file is its Piper configuration. These two files are allowed in Git so they can be deployed with the project; other ONNX files remain ignored. Set `VOICE_ENABLED=true` in `.env`, then restart the app. If either file is missing or the model cannot load, chat remains available with text-only replies. Use the **Text-only** mode in the app whenever you don't want replies spoken.
+When the file is present and `VOICE_ENABLED=true`, the app sends it and the configured reference transcript to the `SWivid/F5-TTS` Hugging Face Space for zero-shot voice cloning, using 32 inference steps. The app does not run PyTorch or a speech model locally; generated audio returns as a WAV reply. Remote synthesis is limited to 25 seconds. If the file is missing or the Space is unavailable or slow, text replies still work without audio. If the Space requires authentication, set an optional Hugging Face read token as `HF_TOKEN` in `.env`. Reference audio is sent to Hugging Face when voice mode is used, so only use a recording you have permission to share with that service. `models/dad_ref.wav` is explicitly allowed in Git so it can be deployed with the project; other WAV/ONNX files remain ignored.
 
 ## Customize the dad persona
 
@@ -71,8 +70,9 @@ docker compose down
 | --- | --- | --- |
 | `GEMINI_API_KEY` | unset | Server-side Gemini API key; required for chat |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model name |
-| `VOICE_ENABLED` | `true` | Try Piper synthesis when the Kieron model pair is present |
-| `MODEL_DIR` | `/app/models` | Directory containing the Piper model and JSON config |
+| `HF_TOKEN` | unset | Optional Hugging Face read token if the F5-TTS Space requires authentication |
+| `VOICE_ENABLED` | `true` | Use remote F5-TTS when `dad_ref.wav` is present |
+| `MODEL_DIR` | `/app/models` | Directory containing `dad_ref.wav` |
 | `LOG_LEVEL` | `INFO` | Application log level |
 
 Edit `app/persona.py` to customize Keerun’s voice, catchphrases, and family inside jokes. Conversation history stays in the browser tab and is sent to the backend for each turn.

@@ -6,6 +6,7 @@ services:
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      HF_TOKEN: ${HF_TOKEN:-}
       VOICE_ENABLED: ${VOICE_ENABLED:-true}
       MODEL_DIR: ${MODEL_DIR:-/app/models}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

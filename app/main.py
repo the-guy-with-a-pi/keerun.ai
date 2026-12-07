@@ -2,9 +2,7 @@ import asyncio
 import base64
 import logging
 import os
-import tempfile
-import wave
-from contextlib import asynccontextmanager
+import threading
 from pathlib import Path
 from typing import Literal
 
@@ -29,19 +27,24 @@ logger = logging.getLogger("keerun")
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
 MODEL_DIR = Path(os.getenv("MODEL_DIR", "/app/models"))
-MODEL_PATH = MODEL_DIR / "kieron.onnx"
-MODEL_CONFIG_PATH = MODEL_DIR / "kieron.onnx.json"
+REFERENCE_AUDIO_PATH = MODEL_DIR / "dad_ref.wav"
+REFERENCE_TEXT = (
+    "Hey, can you check the probably garage fridge, um probably bottom left drawer, "
+    "just to see if there's any red potatoes in there."
+)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 if GEMINI_API_KEY.lower() in {"your_key_here", "your-gemini-api-key"}:
     GEMINI_API_KEY = ""
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+HF_TOKEN = os.getenv("HF_TOKEN", "").strip() or None
 VOICE_ENABLED = os.getenv("VOICE_ENABLED", "true").lower() in {"1", "true", "yes", "on"}
+TTS_TIMEOUT_SECONDS = 25
 MAX_HISTORY_MESSAGES = 40
 MAX_MESSAGE_LENGTH = 2000
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
-voice = None
-voice_status = "Text-Only Fallback"
+_tts_client = None
+_tts_client_lock = threading.Lock()
 gemini_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 
@@ -76,50 +79,78 @@ class ChatResponse(BaseModel):
     voice_available: bool
 
 
-def _load_voice():
-    global voice, voice_status
+def _get_tts_client():
+    global _tts_client
 
-    if not VOICE_ENABLED:
-        voice_status = "Text-Only Fallback"
-        logger.info("Voice synthesis is disabled by configuration.")
-        return
-    if not MODEL_PATH.is_file() or not MODEL_CONFIG_PATH.is_file():
-        voice_status = "Text-Only Fallback"
-        logger.info("Piper voice model files are not present; using text-only responses.")
-        return
+    if _tts_client is None:
+        with _tts_client_lock:
+            if _tts_client is None:
+                from gradio_client import Client
 
-    try:
-        from piper import PiperVoice
+                _tts_client = Client(
+                    "SWivid/F5-TTS",
+                    token=HF_TOKEN,
+                    max_workers=1,
+                    verbose=False,
+                    analytics_enabled=False,
+                    httpx_kwargs={"timeout": TTS_TIMEOUT_SECONDS},
+                )
+    return _tts_client
 
-        voice = PiperVoice.load(str(MODEL_PATH), config_path=str(MODEL_CONFIG_PATH))
-        voice_status = "Loaded"
-        logger.info("Piper voice model loaded.")
-    except Exception:
-        voice = None
-        voice_status = "Text-Only Fallback"
-        logger.exception("Could not load the Piper voice model; using text-only responses.")
+
+def _audio_path_from_result(result) -> Path:
+    audio_result = result[0] if isinstance(result, (list, tuple)) else result
+    if isinstance(audio_result, dict):
+        audio_result = audio_result.get("path") or audio_result.get("name")
+    elif not isinstance(audio_result, (str, os.PathLike)):
+        audio_result = getattr(audio_result, "path", None)
+    if not isinstance(audio_result, (str, os.PathLike)):
+        raise ValueError("F5-TTS did not return a local audio file.")
+
+    audio_path = Path(audio_result)
+    if not audio_path.is_file():
+        raise ValueError("F5-TTS returned an audio file that is not available locally.")
+    return audio_path
 
 
 def _synthesize_audio(text: str) -> str | None:
-    if voice is None:
+    if not VOICE_ENABLED or not REFERENCE_AUDIO_PATH.is_file():
         return None
 
-    temp_path = None
+    job = None
     try:
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as audio_file:
-            temp_path = Path(audio_file.name)
-        with wave.open(str(temp_path), "wb") as wav_file:
-            voice.synthesize_wav(text, wav_file)
-        if temp_path.stat().st_size > MAX_AUDIO_BYTES:
-            logger.warning("Generated Piper audio exceeded the response size limit.")
+        from gradio_client import handle_file
+
+        client = _get_tts_client()
+        job = client.submit(
+            ref_audio_input=handle_file(str(REFERENCE_AUDIO_PATH)),
+            ref_text_input=REFERENCE_TEXT,
+            gen_text_input=text,
+            remove_silence=False,
+            randomize_seed=True,
+            seed_input=0,
+            cross_fade_duration_slider=0.15,
+            nfe_slider=32,
+            speed_slider=1.0,
+            api_name="/basic_tts",
+        )
+        result = job.result(timeout=TTS_TIMEOUT_SECONDS)
+        audio_path = _audio_path_from_result(result)
+        audio_bytes = audio_path.read_bytes()
+        if len(audio_bytes) > MAX_AUDIO_BYTES:
+            logger.warning("Generated F5-TTS audio exceeded the response size limit.")
             return None
-        return base64.b64encode(temp_path.read_bytes()).decode("ascii")
-    except Exception:
-        logger.exception("Piper audio synthesis failed; returning the text response only.")
+        if not audio_bytes.startswith(b"RIFF"):
+            raise ValueError("F5-TTS returned a file that is not a WAV audio stream.")
+        return base64.b64encode(audio_bytes).decode("ascii")
+    except TimeoutError:
+        if job is not None:
+            job.cancel()
+        logger.warning("F5-TTS exceeded the %s-second timeout.", TTS_TIMEOUT_SECONDS)
         return None
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
+    except Exception:
+        logger.exception("F5-TTS synthesis failed; returning the text response only.")
+        return None
 
 
 def _generate_reply(messages: list[ChatMessage]) -> str:
@@ -163,13 +194,7 @@ def _generate_reply(messages: list[ChatMessage]) -> str:
     return answer
 
 
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    await asyncio.to_thread(_load_voice)
-    yield
-
-
-app = FastAPI(title="Keerun.ai", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Keerun.ai", version="1.0.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -180,25 +205,30 @@ async def index():
 
 @app.get("/api/health")
 async def health():
+    voice_available = REFERENCE_AUDIO_PATH.is_file()
     return {
         "status": "ok",
         "gemini_configured": gemini_client is not None,
         "gemini_model": GEMINI_MODEL,
-        "voice_status": voice_status,
-        "voice_available": voice is not None,
+        "voice_status": "Loaded" if voice_available else "Text-Only Fallback",
+        "voice_available": voice_available,
     }
 
 
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
     answer = await asyncio.to_thread(_generate_reply, request.messages)
-    audio = (
-        await asyncio.to_thread(_synthesize_audio, answer)
-        if request.generate_audio and voice is not None
-        else None
-    )
+    audio = None
+    if request.generate_audio and VOICE_ENABLED and REFERENCE_AUDIO_PATH.is_file():
+        try:
+            audio = await asyncio.wait_for(
+                asyncio.to_thread(_synthesize_audio, answer),
+                timeout=TTS_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            logger.warning("F5-TTS exceeded the %s-second request timeout.", TTS_TIMEOUT_SECONDS)
     return ChatResponse(
         text=answer,
         audio_base64=audio,
-        voice_available=voice is not None,
+        voice_available=REFERENCE_AUDIO_PATH.is_file(),
     )

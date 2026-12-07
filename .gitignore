@@ -3,8 +3,8 @@ __pycache__/
 *.py[cod]
 *.onnx
 *.onnx.json
-!models/kieron.onnx
-!models/kieron.onnx.json
+*.wav
+!models/dad_ref.wav
 .venv/
 venv/
 .pytest_cache/
